@@ -8,7 +8,7 @@ window.PERCUGAGA_CONFIG = {
   "slogan": "Jouez, apprenez, partagez",
   "site": "https://percugaga.wordpress.com",
   "youtube": "https://www.youtube.com/@associationpercugaga9854",
-  "stats": "percugaga-rochefortweb",
+  "stats": "percugaga-rochefort",
   "liens": [
     {
       "titre": "Bala Land — L'atelier Kora Djembé",
