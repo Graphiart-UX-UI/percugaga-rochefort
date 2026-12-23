@@ -43,6 +43,28 @@
     return JSON.parse(new TextDecoder().decode(clair));
   }
 
+  /* ---------- Statistiques de visite anonymes (GoatCounter, sans cookie) ---------- */
+  const fileStats = [];
+  function compter(path, title, event) {
+    if (!CFG.stats) return;
+    const gc = window.goatcounter;
+    if (gc && gc.count) gc.count({ path, title, event: !!event });
+    else fileStats.push({ path, title, event: !!event });
+  }
+  if (CFG.stats && /^https:$/.test(location.protocol)) {
+    window.goatcounter = { no_onload: true };
+    const sc = document.createElement("script");
+    sc.async = true;
+    sc.src = "https://gc.zgo.at/count.js";
+    sc.dataset.goatcounter = "https://" + CFG.stats + ".goatcounter.com/count";
+    sc.onload = () => {
+      const gc = window.goatcounter;
+      if (!gc || !gc.count) return;
+      fileStats.splice(0).forEach(e => gc.count(e));
+    };
+    document.head.appendChild(sc);
+  }
+
   function showApp() {
     $("#lock").classList.add("hidden");
     $("#app").classList.remove("hidden");
@@ -72,6 +94,7 @@
       try {
         RYTHMES = await dechiffrer(code);
         store.set("code", code);
+        compter("connexion", "Nouvelle connexion (code saisi)", true);
         showApp();
       } catch (err) {
         $("#lockErr").textContent = err.message === "https" ? "Ouvrez l'app via son adresse https." : "Code incorrect.";
@@ -206,6 +229,7 @@
       ${(CFG.liens || []).length ? `<div class="section-title">Pour aller plus loin</div>${CFG.liens.map(l => `<div class="lieu"><b>${esc(l.titre)}</b>${l.description ? `<div>${esc(l.description)}</div>` : ""}<div><a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:var(--orange-d);font-weight:700">Ouvrir sur YouTube ›</a></div></div>`).join("")}` : ""}
       <div class="section-title">Installer l'app</div>
       <div class="info-box">iPhone : bouton Partager ▸ « Sur l'écran d'accueil ».\nAndroid : menu ⋮ ▸ « Installer l'application ».</div>
+      ${CFG.stats ? `<div class="section-title">Confidentialité</div><div class="info-box">L'app compte les visites de façon anonyme (sans cookie, sans nom) pour savoir si elle est utilisée.</div>` : ""}
       <div class="section-title">Notation</div>
       <div class="info-box">B = basse · T = tonique · C = claqué · . = silence</div>
       <p style="margin-top:20px"><button class="btn ghost" id="logout">Se déconnecter</button></p>`;
@@ -354,6 +378,7 @@
     const ctrls = $("#ctrls");
     ctrls.style.opacity = ".5"; ctrls.style.pointerEvents = "none";
 
+    compter("video-" + cur.id, r.nom + " · " + cur.titre, true);
     createPlayer($("#pbox"), cur).then((pl) => {
       if (!pl || !player) return;
       ctrls.style.opacity = ""; ctrls.style.pointerEvents = "";
@@ -390,6 +415,7 @@
   function route() {
     destroyPlayer();
     const h = decodeURIComponent(location.hash.slice(1));
+    compter("/" + (h || "morceaux"), document.title);
     window.scrollTo(0, 0);
     if (h.startsWith("p-")) {
       const f = findPart(h.slice(2));
