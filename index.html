@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f28c2b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PercuGaGa">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>PercuGaGa — Vidéos de travail</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Open+Sans:wght@400;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Écran d'accès adhérents -->
+  <section id="lock" class="hidden">
+    <form class="lock-box" id="lockForm" autocomplete="off">
+      <img class="logo" src="icons/logo.png" alt="">
+      <h1 id="lockTitle">PercuGaGa</h1>
+      <p>Rochefort-du-Gard · espace adhérents</p>
+      <input class="field" id="code" type="password" inputmode="text" placeholder="Code d'accès" aria-label="Code d'accès">
+      <button class="btn full" type="submit">Entrer</button>
+      <div class="err" id="lockErr"></div>
+      <div class="slogan">Jouez, apprenez, partagez</div>
+    </form>
+  </section>
+
+  <!-- Application -->
+  <div id="app" class="hidden">
+    <header class="top">
+      <div class="top-row" id="topRow"></div>
+      <div id="topExtra"></div>
+    </header>
+    <main id="view"></main>
+    <nav class="tabs" id="tabs">
+      <button data-tab="morceaux" class="on">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><path d="m10 8 5 3-5 3z"/><path d="M8 21h8"/></svg>
+        Morceaux
+      </button>
+      <button data-tab="favoris">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+        Favoris
+      </button>
+      <button data-tab="infos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+        Infos
+      </button>
+    </nav>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

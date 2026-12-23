@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>PercuGaGa — Gestion du catalogue</title>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main { max-width: 980px; padding-bottom: 120px; }
+    h1 { margin: 10px 0 4px; color: var(--brun); text-transform: uppercase; }
+    .lead { color: var(--muted); margin: 0 0 18px; }
+    .box { background: var(--card); box-shadow: 0 3px 12px rgba(66,36,26,.09); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+    .row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 10px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted); }
+    input, select, textarea {
+      background: #fff; border: 2px solid var(--line); color: var(--text);
+      border-radius: 9px; padding: 9px 10px; outline: none; width: 100%;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 60px; resize: vertical; font-family: "JetBrains Mono", monospace; font-size: .88rem; }
+    .r-head { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    .r-head h3 { margin: 0; flex: 1; color: var(--brun); text-transform: uppercase; }
+    .r-body { margin-top: 14px; }
+    .p-box { border: 1px dashed var(--line); border-radius: 12px; padding: 12px; margin: 10px 0; background: #fffaf1; }
+    .small { padding: 7px 11px; font-size: .85rem; border-radius: 9px; }
+    .danger { background: var(--rouge); color: #fff; }
+    .bar {
+      position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 18px;
+      background: var(--brun);
+      display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; z-index: 5;
+    }
+    .msg { color: var(--jaune); align-self: center; font-size: .9rem; }
+    .hint { color: var(--muted); font-size: .82rem; margin: 6px 0 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Gestion du catalogue</h1>
+  <p class="lead">Ajoutez ou modifiez les rythmes et leurs vidéos, puis téléchargez le fichier <b>data.js</b> et remplacez-le sur le site.</p>
+
+  <form class="box" id="unlock" autocomplete="off">
+    <h3 style="margin-top:0">Déverrouiller le catalogue</h3>
+    <p class="hint" style="margin:0 0 10px">La liste des vidéos est chiffrée. Saisissez le code d'accès actuel des adhérents.</p>
+    <div class="row"><label>Code d'accès<input id="uCode" type="password"></label></div>
+    <button class="btn" type="submit" id="uBtn">Ouvrir</button>
+    <span class="hint" id="uErr" style="margin-left:10px;color:var(--rouge)"></span>
+  </form>
+
+  <div id="editor" class="hidden">
+
+  <div class="box">
+    <h3 style="margin-top:0">Réglages</h3>
+    <div class="row">
+      <label>Nom de l'association<input id="cNom"></label>
+      <label>Sous-titre<input id="cSous"></label>
+      <label>Slogan<input id="cSlogan"></label>
+    </div>
+    <label>Infos (répétitions, conseils…)<textarea id="cInfos"></textarea></label>
+    <div class="row" style="margin-top:10px">
+      <label>Nouveau code d'accès adhérents (laisser vide pour garder l'actuel)<input id="cCode" placeholder="8 caractères minimum"></label>
+    </div>
+    <p class="hint">Le catalogue est chiffré avec ce code (majuscules et minuscules indifférentes). Après un changement, les adhérents devront saisir le nouveau code.</p>
+  </div>
+
+  <div id="list"></div>
+  <button class="btn" id="addR">+ Ajouter un rythme</button>
+  </div>
+</main>
+
+<div class="bar hidden" id="bar">
+  <button class="btn" id="dl">Télécharger data.js</button>
+  <button class="btn ghost" id="copy">Copier le contenu</button>
+  <a class="btn ghost" href="index.html" style="text-decoration:none">Voir l'app</a>
+  <span class="msg" id="msg"></span>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  "use strict";
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const cfg = JSON.parse(JSON.stringify(window.PERCUGAGA_CONFIG || {}));
+  let data = [];
+  let codeActuel = null;
+  const CAT = window.PERCUGAGA_CATALOGUE;
+  const enc = new TextEncoder();
+  const b64 = u => btoa(String.fromCharCode(...u));
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  async function cle(code, salt, iter, usage) {
+    const base = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, [usage]);
+  }
+  async function dechiffrer(code) {
+    const k = await cle(code, unb64(CAT.salt), CAT.iter, "decrypt");
+    const clair = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(CAT.iv) }, k, unb64(CAT.data));
+    return JSON.parse(new TextDecoder().decode(clair));
+  }
+  async function chiffrer(code, obj) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 200000;
+    const k = await cle(code, salt, iter, "encrypt");
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, enc.encode(JSON.stringify(obj))));
+    let bin = ""; for (let i = 0; i < ct.length; i += 8192) bin += String.fromCharCode(...ct.subarray(i, i + 8192));
+    return { v: 1, iter, salt: b64(salt), iv: b64(iv), data: btoa(bin) };
+  }
+  const open = new Set();
+  const INSTR = { djembe: "Djembé", dunun: "Dunun", sangban: "Sangban", kenkeni: "Kenkeni", ensemble: "Ensemble" };
+  const slug = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
+  const uid = base => { let id = base, n = 2; const all = new Set(data.flatMap(r => [r.id, ...(r.parties || []).map(p => p.id)])); while (all.has(id)) id = base + "-" + n++; return id; };
+
+  $("#cNom").value = cfg.nomAsso || "";
+  $("#cSous").value = cfg.sousTitre || "";
+  $("#cSlogan").value = cfg.slogan || "";
+  $("#cInfos").value = cfg.infos || "";
+
+  function render() {
+    $("#list").innerHTML = data.map((r, ri) => `
+      <div class="box">
+        <div class="r-head" data-toggle="${ri}">
+          <h3>${esc(r.nom || "(sans nom)")}</h3>
+          <span class="tag">${(r.parties || []).length} vidéo(s)</span>
+          <span>${open.has(ri) ? "▲" : "▼"}</span>
+        </div>
+        ${open.has(ri) ? `<div class="r-body">
+          <div class="row">
+            <label>Nom du rythme<input data-r="${ri}" data-k="nom" value="${esc(r.nom)}"></label>
+            <label>Origine<input data-r="${ri}" data-k="origine" value="${esc(r.origine)}"></label>
+            <label>Catégorie<select data-r="${ri}" data-k="type"><option value="" ${r.type !== "tuto" ? "selected" : ""}>Répertoire</option><option value="tuto" ${r.type === "tuto" ? "selected" : ""}>Technique et conseils</option></select></label>
+          </div>
+          <label>Description<input data-r="${ri}" data-k="description" value="${esc(r.description)}"></label>
+          ${(r.parties || []).map((p, pi) => `
+            <div class="p-box">
+              <div class="row">
+                <label>Titre de la partie<input data-r="${ri}" data-p="${pi}" data-k="titre" value="${esc(p.titre)}"></label>
+                <label>Instrument<select data-r="${ri}" data-p="${pi}" data-k="instrument">${Object.entries(INSTR).map(([k, l]) => `<option value="${k}" ${p.instrument === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+                <label>Niveau<select data-r="${ri}" data-p="${pi}" data-k="niveau">${[[0, "Non précisé"], [1, "Débutant"], [2, "Intermédiaire"], [3, "Avancé"]].map(([k, l]) => `<option value="${k}" ${(Number(p.niveau) || 0) === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+              </div>
+              <div class="row">
+                <label>Lien YouTube<input data-r="${ri}" data-p="${pi}" data-k="youtube" value="${esc(p.youtube)}" placeholder="https://youtu.be/…"></label>
+                <label>ou fichier vidéo (.mp4)<input data-r="${ri}" data-p="${pi}" data-k="fichier" value="${esc(p.fichier)}" placeholder="videos/kuku-acc1.mp4"></label>
+                <label>Départ (secondes)<input type="number" min="0" data-r="${ri}" data-p="${pi}" data-k="debut" value="${esc(p.debut || 0)}"></label>
+              </div>
+              <label>Phrasé / notation (facultatif)<textarea data-r="${ri}" data-p="${pi}" data-k="notation">${esc(p.notation)}</textarea></label>
+              <p style="margin:10px 0 0;display:flex;gap:8px">
+                <button class="btn ghost small" data-up="${ri}:${pi}">↑</button>
+                <button class="btn ghost small" data-down="${ri}:${pi}">↓</button>
+                <button class="btn small danger" data-delp="${ri}:${pi}">Supprimer la partie</button>
+              </p>
+            </div>`).join("")}
+          <p style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn small" data-addp="${ri}">+ Ajouter une partie</button>
+            <button class="btn small danger" data-delr="${ri}">Supprimer le rythme</button>
+          </p>
+        </div>` : ""}
+      </div>`).join("");
+  }
+
+  $("#list").addEventListener("input", e => {
+    const el = e.target; if (!el.dataset.k) return;
+    const r = data[el.dataset.r];
+    const target = el.dataset.p !== undefined ? r.parties[el.dataset.p] : r;
+    let v = el.value;
+    if (el.dataset.k === "niveau" || el.dataset.k === "debut") v = Number(v) || 0;
+    target[el.dataset.k] = v;
+    if (el.dataset.k === "nom") el.closest(".box").querySelector("h3").textContent = v || "(sans nom)";
+  });
+  $("#list").addEventListener("change", e => { if (e.target.tagName === "SELECT") e.target.dispatchEvent(new Event("input", { bubbles: true })); });
+
+  $("#list").addEventListener("click", e => {
+    const t = e.target.closest("[data-toggle],[data-addp],[data-delp],[data-delr],[data-up],[data-down]");
+    if (!t) return;
+    const d = t.dataset;
+    if (d.toggle !== undefined) { const i = Number(d.toggle); open.has(i) ? open.delete(i) : open.add(i); }
+    if (d.addp !== undefined) {
+      const r = data[d.addp]; r.parties = r.parties || [];
+      r.parties.push({ id: uid(r.id + "-partie"), titre: "Nouvelle partie", instrument: "djembe", niveau: 1, youtube: "", fichier: "", debut: 0, notation: "" });
+    }
+    if (d.delp !== undefined) { const [ri, pi] = d.delp.split(":").map(Number); if (t.dataset.sure) data[ri].parties.splice(pi, 1); else { t.dataset.sure = 1; t.textContent = "Confirmer ?"; return; } }
+    if (d.delr !== undefined) { const ri = Number(d.delr); if (t.dataset.sure) { data.splice(ri, 1); open.clear(); } else { t.dataset.sure = 1; t.textContent = "Confirmer la suppression ?"; return; } }
+    if (d.up !== undefined || d.down !== undefined) {
+      const [ri, pi] = (d.up || d.down).split(":").map(Number);
+      const arr = data[ri].parties, j = pi + (d.up !== undefined ? -1 : 1);
+      if (j >= 0 && j < arr.length) [arr[pi], arr[j]] = [arr[j], arr[pi]];
+    }
+    render();
+  });
+
+  $("#addR").onclick = () => {
+    const id = uid("rythme");
+    data.push({ id, nom: "Nouveau rythme", origine: "", description: "", parties: [] });
+    open.add(data.length - 1); render();
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  };
+
+
+  async function build() {
+    cfg.nomAsso = $("#cNom").value.trim();
+    cfg.sousTitre = $("#cSous").value.trim();
+    cfg.slogan = $("#cSlogan").value.trim();
+    cfg.infos = $("#cInfos").value;
+    const nouveau = $("#cCode").value.trim().toLowerCase();
+    if (nouveau && nouveau.length < 8) throw new Error("Le nouveau code doit faire au moins 8 caractères.");
+    const code = nouveau || codeActuel;
+    delete cfg.codeHash;
+    // identifiants stables dérivés du nom pour les nouveaux éléments
+    data.forEach(r => {
+      if (/^rythme(-\d+)?$/.test(r.id) && r.nom && r.nom !== "Nouveau rythme") r.id = uid(slug(r.nom));
+      (r.parties || []).forEach(p => {
+        if (/-partie(-\d+)?$/.test(p.id) && p.titre !== "Nouvelle partie") p.id = uid(r.id + "-" + slug(p.instrument + "-" + p.titre));
+      });
+    });
+    const cat = await chiffrer(code, data);
+    return "/* Catalogue PercuGaGa Rochefort — généré le " + new Date().toLocaleString("fr-FR") + ".\n" +
+      "   Les réglages ci-dessous sont lisibles ; la liste des vidéos est chiffrée\n" +
+      "   avec le code d'accès. Pour la modifier, utilisez admin.html. */\n\n" +
+      "window.PERCUGAGA_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n\n" +
+      "window.PERCUGAGA_CATALOGUE = " + JSON.stringify(cat, null, 2) + ";\n";
+  }
+  const flash = t => { $("#msg").textContent = t; setTimeout(() => $("#msg").textContent = "", 4000); };
+
+  $("#dl").onclick = async () => {
+    let txt; try { txt = await build(); } catch (e) { flash(e.message); return; }
+    const blob = new Blob([txt], { type: "text/javascript" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "data.js"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    flash("data.js téléchargé — remplacez l'ancien fichier sur le site.");
+  };
+  $("#copy").onclick = async () => {
+    let txt; try { txt = await build(); } catch (e) { flash(e.message); return; }
+    try { await navigator.clipboard.writeText(txt); flash("Contenu copié."); }
+    catch { flash("Copie impossible dans ce navigateur."); }
+  };
+
+  $("#unlock").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = $("#uCode").value.trim().toLowerCase();
+    $("#uBtn").disabled = true; $("#uErr").textContent = "Vérification…";
+    try {
+      data = CAT ? await dechiffrer(code) : JSON.parse(JSON.stringify(window.PERCUGAGA_RYTHMES || []));
+      codeActuel = code;
+      $("#unlock").classList.add("hidden");
+      $("#editor").classList.remove("hidden");
+      $("#bar").classList.remove("hidden");
+      render();
+    } catch { $("#uErr").textContent = "Code incorrect."; }
+    finally { $("#uBtn").disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>
