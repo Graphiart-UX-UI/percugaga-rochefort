@@ -3,6 +3,8 @@
 
   const CFG = window.PERCUGAGA_CONFIG || {};
   let RYTHMES = [];
+  const PUBLIC = window.PERCUGAGA_PUBLIC || [];
+  let membre = false;
 
   const INSTR = {
     djembe:   { label: "Djembé",   ico: "🥁" },
@@ -65,26 +67,20 @@
     document.head.appendChild(sc);
   }
 
-  function showApp() {
-    $("#lock").classList.add("hidden");
-    $("#app").classList.remove("hidden");
-    route();
+  function afficher(id) {
+    ["#lock", "#app", "#vitrine"].forEach(sel => $(sel).classList.toggle("hidden", sel !== id));
   }
 
-  function showLock(msg) {
-    $("#lock").classList.remove("hidden");
-    $("#lockErr").textContent = msg || "";
-    $("#code").focus();
-  }
-
-  async function initLock() {
+  async function init() {
     $("#lockTitle").textContent = CFG.nomAsso || "PercuGaGa";
-    if (!CAT) { RYTHMES = window.PERCUGAGA_RYTHMES || []; return showApp(); }
-    const memo = store.get("code", null);
-    if (memo) {
-      try { RYTHMES = await dechiffrer(memo); return showApp(); }
-      catch { store.set("code", null); showLock("Le code d'accès a changé : saisissez le nouveau code."); }
-    } else showLock();
+    if (!CAT) { RYTHMES = PUBLIC.concat(window.PERCUGAGA_RYTHMES || []); membre = true; }
+    else {
+      const memo = store.get("code", null);
+      if (memo) {
+        try { RYTHMES = PUBLIC.concat(await dechiffrer(memo)); membre = true; }
+        catch { store.set("code", null); $("#lockErr").textContent = "Le code d'accès a changé : saisissez le nouveau code."; }
+      }
+    }
     const btn = $("#lockForm button[type=submit]");
     $("#lockForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -92,15 +88,18 @@
       if (!code) return;
       btn.disabled = true; btn.textContent = "Vérification…"; $("#lockErr").textContent = "";
       try {
-        RYTHMES = await dechiffrer(code);
+        RYTHMES = PUBLIC.concat(await dechiffrer(code));
+        membre = true;
         store.set("code", code);
         compter("connexion", "Nouvelle connexion (code saisi)", true);
-        showApp();
+        if (location.hash && location.hash !== "#morceaux") location.hash = "morceaux"; else route();
       } catch (err) {
         $("#lockErr").textContent = err.message === "https" ? "Ouvrez l'app via son adresse https." : "Code incorrect.";
         $("#code").select();
       } finally { btn.disabled = false; btn.textContent = "Entrer"; }
     });
+    $("#toVitrine").onclick = () => { location.hash = "vitrine"; };
+    route();
   }
 
   /* ---------- Utilitaires ---------- */
@@ -227,6 +226,8 @@
       ${CFG.site ? `<div class="section-title">Site de l'association</div><div class="info-box"><a href="${esc(CFG.site)}">${esc(CFG.site.replace(/^https?:\/\//, ""))}</a></div>` : ""}
       ${CFG.youtube ? `<div class="section-title">Chaîne YouTube</div><div class="info-box"><a href="${esc(CFG.youtube)}">${esc(CFG.youtube.replace(/^https?:\/\/(www\.)?/, ""))}</a></div>` : ""}
       ${(CFG.liens || []).length ? `<div class="section-title">Pour aller plus loin</div>${CFG.liens.map(l => `<div class="lieu"><b>${esc(l.titre)}</b>${l.description ? `<div>${esc(l.description)}</div>` : ""}<div><a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:var(--orange-d);font-weight:700">Ouvrir sur YouTube ›</a></div></div>`).join("")}` : ""}
+      <div class="section-title">Vitrine publique</div>
+      <div class="info-box">La page ouverte à tous (prestations, concerts, contact) : <a href="#vitrine">voir la vitrine ›</a></div>
       <div class="section-title">Installer l'app</div>
       <div class="info-box">iPhone : bouton Partager ▸ « Sur l'écran d'accueil ».\nAndroid : menu ⋮ ▸ « Installer l'application ».</div>
       ${CFG.stats ? `<div class="section-title">Confidentialité</div><div class="info-box">L'app compte les visites de façon anonyme (sans cookie, sans nom) pour savoir si elle est utilisée.</div>` : ""}
@@ -411,12 +412,90 @@
     });
   }
 
+  /* ---------- Vitrine publique (sans code) ---------- */
+  let allerResa = false;
+  const vignette = (r) => {
+    const p = (r.parties || []).find(x => youtubeId(x.youtube));
+    return p ? `https://i.ytimg.com/vi/${youtubeId(p.youtube)}/hqdefault.jpg` : "";
+  };
+  const telLien = (txt) => esc(txt).replace(/(0\d(?:[ .]?\d{2}){4})/g, m => `<a href="tel:${m.replace(/[ .]/g, "")}">${m}</a>`);
+
+  function viewVitrine() {
+    const V = CFG.vitrine || {};
+    const concerts = PUBLIC.slice().sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+    const lieux = CFG.lieux || [], contacts = CFG.contacts || [];
+    $("#vview").innerHTML = `
+      <section class="v-hero">
+        <img class="v-logo" src="icons/logo.png" alt="PercuGaGa">
+        <div class="v-band">Rochefort-du-Gard</div>
+        <h1>${esc(V.titre || CFG.nomAsso || "PercuGaGa")}</h1>
+        <p class="v-slogan">${esc(CFG.slogan || "")}</p>
+        <div class="v-cta">
+          <button class="btn" id="vResaBtn">Réserver le groupe</button>
+          <button class="btn ghost" id="vMembres">Espace adhérents</button>
+        </div>
+      </section>
+      <div class="v-main">
+        ${V.presentation ? `<p class="v-lead">${esc(V.presentation)}</p>` : ""}
+        ${(V.prestations || []).length ? `<h2 class="v-h2">Nos prestations</h2>
+          <div class="v-grid">${V.prestations.map(x => `<div class="v-card"><b>${esc(x.titre)}</b>${x.texte ? `<span>${esc(x.texte)}</span>` : ""}</div>`).join("")}</div>` : ""}
+        ${concerts.length ? `<h2 class="v-h2">En concert</h2>
+          <div class="v-concerts">${concerts.map(r => {
+            const img = vignette(r), n = (r.parties || []).length;
+            return `<button class="v-concert" data-v="${esc(r.id)}">
+              <span class="v-thumb">${img ? `<img src="${img}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span class="v-play">▶</span></span>
+              <b>${esc(r.nom)}</b><small>${n} vidéo${n > 1 ? "s" : ""}</small></button>`;
+          }).join("")}</div>` : ""}
+        <h2 class="v-h2" id="v-resa">Réserver le groupe</h2>
+        <div class="info-box">${esc(V.reservation || "")}${contacts.length ? `<div class="v-contacts">${contacts.map(c => `<div>${esc(c.label)} : <b>${telLien(c.valeur)}</b></div>`).join("")}</div>` : ""}</div>
+        ${V.cours || lieux.length ? `<h2 class="v-h2">Jouer avec nous</h2>
+          ${V.cours ? `<div class="info-box">${esc(V.cours)}</div>` : ""}
+          ${lieux.map(l => `<div class="lieu" style="margin-top:10px"><b>${esc(l.ville)}</b><div>${esc(l.salle)}</div><div class="h">${esc(l.horaires)}</div></div>`).join("")}` : ""}
+        <div class="v-liens">
+          ${CFG.site ? `<a href="${esc(CFG.site)}" target="_blank" rel="noopener">Site de l'association ›</a>` : ""}
+          ${CFG.youtube ? `<a href="${esc(CFG.youtube)}" target="_blank" rel="noopener">Chaîne YouTube ›</a>` : ""}
+        </div>
+        <p class="v-pied">${esc(CFG.slogan || "")}</p>
+      </div>`;
+    $("#vResaBtn").onclick = () => $("#v-resa").scrollIntoView({ behavior: "smooth" });
+    $("#vMembres").onclick = () => { location.hash = "adherents"; };
+    $("#vview").querySelectorAll("[data-v]").forEach(b => b.onclick = () => { location.hash = "v-" + b.dataset.v; });
+    if (allerResa) { allerResa = false; setTimeout(() => $("#v-resa").scrollIntoView(), 50); }
+  }
+
+  function viewConcert(id, partId) {
+    const r = PUBLIC.find(x => x.id === id);
+    if (!r) { location.hash = "vitrine"; return; }
+    const parts = r.parties || [];
+    const cur = parts.find(p => p.id === partId) || parts[0];
+    $("#vview").innerHTML = `
+      <div class="v-top">
+        <button class="back" id="vBack" aria-label="Retour"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+        <div><h2>${esc(r.nom)}</h2><small>PercuGaGa en concert</small></div>
+      </div>
+      <div class="v-main">
+        <div class="player-wrap" id="pbox"></div>
+        ${parts.length > 1 ? `<div class="section-title">Versions</div>${parts.map(p => `<button class="part ${p.id === cur.id ? "active" : ""}" data-vp="${esc(p.id)}"><span class="ico">🎬</span><span class="txt"><b>${esc(p.titre)}</b></span></button>`).join("")}` : ""}
+        <button class="btn full" id="vResa2" style="margin-top:16px">Réserver le groupe</button>
+      </div>`;
+    $("#vBack").onclick = () => { location.hash = "vitrine"; };
+    $("#vResa2").onclick = () => { allerResa = true; location.hash = "vitrine"; };
+    $("#vview").querySelectorAll("[data-vp]").forEach(b => b.onclick = () => { destroyPlayer(); viewConcert(id, b.dataset.vp); });
+    if (cur) { compter("vitrine-video-" + cur.id, r.nom + " · " + cur.titre, true); createPlayer($("#pbox"), cur); }
+  }
+
   /* ---------- Routage ---------- */
   function route() {
     destroyPlayer();
     const h = decodeURIComponent(location.hash.slice(1));
     compter("/" + (h || "morceaux"), document.title);
     window.scrollTo(0, 0);
+    if (h === "vitrine" || h.startsWith("v-")) {
+      afficher("#vitrine");
+      return h === "vitrine" ? viewVitrine() : viewConcert(h.slice(2));
+    }
+    if (!membre) { afficher("#lock"); return; }
+    afficher("#app");
     if (h.startsWith("p-")) {
       const f = findPart(h.slice(2));
       if (f) return viewRythme(f.r, f.p.id);
@@ -430,7 +509,7 @@
     return viewMorceaux();
   }
 
-  window.addEventListener("hashchange", () => { if (!$("#app").classList.contains("hidden")) route(); });
+  window.addEventListener("hashchange", () => route());
   $("#tabs").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-tab]"); if (!b) return;
     location.hash = b.dataset.tab;
@@ -441,5 +520,5 @@
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 
-  initLock();
+  init();
 })();

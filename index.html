@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="PercuGaGa">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>PercuGaGa — Vidéos de travail</title>
+  <title>PercuGaGa Rochefort</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -30,8 +30,13 @@
       <button class="btn full" type="submit">Entrer</button>
       <div class="err" id="lockErr"></div>
       <div class="slogan">Jouez, apprenez, partagez</div>
+      <div class="lock-sep"><span>ou</span></div>
+      <button class="btn ghost full" type="button" id="toVitrine">Découvrir PercuGaGa</button>
     </form>
   </section>
+
+  <!-- Vitrine publique -->
+  <div id="vitrine" class="hidden"><main id="vview"></main></div>
 
   <!-- Application -->
   <div id="app" class="hidden">

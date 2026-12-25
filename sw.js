@@ -1,6 +1,6 @@
 /* Mise en cache de l'interface pour un démarrage rapide.
    Pensez à changer VERSION après chaque mise à jour du catalogue. */
-const VERSION = "pg-v9";
+const VERSION = "pg-v10";
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/logo.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
